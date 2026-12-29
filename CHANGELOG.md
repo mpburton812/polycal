@@ -4,6 +4,12 @@ All notable changes to PolyCal are documented here.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026.12.29a] - 2026-12-29
+
+### Added
+
+- MCP server at `/api/mcp` so Gemini and other AI assistants can read and manage PolyCal after OAuth consent. Connections are listed and revoked in Profile & Settings. SCHEMA_VERSION 58.
+
 ## [2026.10.16a] - 2026-10-16
 
 ### Changed

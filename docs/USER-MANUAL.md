@@ -255,6 +255,14 @@ Admins can also toggle **Admins can see proposals they are not involved in** (de
 
 ---
 
+## 9. AI assistants (Gemini and other MCP clients)
+
+1. Open **Profile & Settings → AI assistants** and copy the MCP server URL.
+2. In Gemini on the web, open **Settings → Connected Apps**, add a custom app, and paste the URL.
+3. Sign in to PolyCal, choose a network and an access level, and select **Allow**.
+
+Disconnect an assistant from the same Profile section. Changing your password also disconnects every assistant.
+
 ## Related docs
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — technical environment map  

@@ -63,6 +63,7 @@ Use an **API route** when the caller is external, binary streaming is required, 
 | E2E harness (`/api/e2e/*`, non-prod) | Notification inbox actions |
 | Build info (`/api/build-info`) | |
 | Health / warmup (`/api/health`) | |
+| MCP server and its OAuth endpoints (`/api/mcp`, `/api/oauth/*`) | |
 
 Shared helpers: `src/lib/actions/context.ts` (`requireSession`, `requireAdminAccess`, `withDb`).
 
@@ -102,6 +103,10 @@ Votes, overlap warnings, collision auto-decline, and enforcement TTLs are implem
 ## Schedule slice model (summary)
 
 Calendar events are **slices** derived from proposals (single-day, multi-day span, virtual span day, recurrence occurrence, sleeping batch). Authorization and masking live in `src/lib/schedule/slice-auth.ts`. Fetch windows: `src/lib/schedule/fetch-range.ts`.
+
+## MCP server (summary)
+
+`/api/mcp` is a stateless Streamable HTTP MCP endpoint. Clients authorize with OAuth 2.1 (`src/lib/mcp/oauth.ts`), and each tool in `src/lib/mcp/tools/` calls the existing server actions as the token's user. See [MCP-SERVER.md](./MCP-SERVER.md).
 
 ## Requirements traceability
 

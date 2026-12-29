@@ -24,6 +24,7 @@ import {
   userActivityLog,
   users,
 } from "@/lib/db/schema";
+import { purgeMcpConnections } from "@/lib/mcp/cleanup";
 import { logPlatformEvent } from "@/lib/platform-log";
 
 /**
@@ -45,6 +46,8 @@ export async function purgeNetwork(networkId: string): Promise<{
   if (!network) {
     return { ok: false, networkName: null };
   }
+
+  await purgeMcpConnections(db, { networkId });
 
   const memberRows = await db
     .select({
