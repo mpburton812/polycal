@@ -40,6 +40,9 @@ export default edgeAuth((request) => {
     "/api/cron",
     "/api/webhooks/telnyx",
     "/api/admin/alpha-feedback",
+    // MCP clients authenticate with OAuth bearer tokens inside these routes.
+    "/api/mcp",
+    "/api/oauth",
   ];
   const isPublic =
     pathname === "/" ||

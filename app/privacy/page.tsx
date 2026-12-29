@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     "How PolyCal collects, stores, shares, and deletes account, schedule, and calendar data.",
 };
 
-const EFFECTIVE_DATE = "July 23, 2026";
+const EFFECTIVE_DATE = "December 29, 2026";
 
 /**
  * Public privacy policy for OAuth consent screens and in-app disclosure (PC-344).
@@ -263,6 +263,14 @@ export default function PrivacyPolicyPage() {
             Administrators can manage PolyCal accounts and group settings, but they do not receive
             Google Calendar tokens or Google Calendar contents. Impersonation cannot call Google
             Calendar APIs (see Google user data above).
+          </Typography>
+          <Typography paragraph>
+            <strong>AI assistants you connect:</strong> if you connect an assistant such as Gemini
+            through PolyCal&apos;s MCP connection, that assistant receives the information it
+            requests from the network you chose, within your normal PolyCal permissions. This can
+            include details about other members of that network. The assistant&apos;s provider
+            handles that information under its own privacy policy. You can disconnect an assistant
+            at any time in Profile &amp; Settings.
           </Typography>
         </Section>
 

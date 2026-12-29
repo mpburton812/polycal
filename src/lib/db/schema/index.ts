@@ -8,6 +8,7 @@ export * from "./feed";
 export * from "./calendar";
 export * from "./admin";
 export * from "./infra";
+export * from "./mcp";
 
 import { alphaFeedbackSubmissions, motdAcknowledgments, motdMessages, platformLogAcknowledgments, platformSystemLog } from "./admin";
 import { calendarConnections, calendarEventLinks, calendarIcsPending } from "./calendar";
@@ -23,6 +24,7 @@ import {
 } from "./feed";
 import { schemaMeta, rateLimitBuckets } from "./infra";
 import { users } from "./identity";
+import { mcpAuthRequests, mcpClients, mcpGrants, mcpTokens } from "./mcp";
 import {
   networkMembers,
   networkSetupTokens,
@@ -82,4 +84,8 @@ export const schema = {
   calendarConnections,
   calendarEventLinks,
   calendarIcsPending,
+  mcpClients,
+  mcpAuthRequests,
+  mcpGrants,
+  mcpTokens,
 };
