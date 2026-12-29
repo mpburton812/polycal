@@ -25,6 +25,10 @@ export async function resetTestDatabase(): Promise<{
   const { runMigrations } = await import("@/lib/db/migrate");
   await runMigrations();
   // Calendar tables reference users/proposals — wipe before those (PC-345).
+  await client.execute("DELETE FROM mcp_tokens");
+  await client.execute("DELETE FROM mcp_grants");
+  await client.execute("DELETE FROM mcp_auth_requests");
+  await client.execute("DELETE FROM mcp_clients");
   await client.execute("DELETE FROM calendar_ics_pending");
   await client.execute("DELETE FROM calendar_event_links");
   await client.execute("DELETE FROM calendar_connections");

@@ -427,5 +427,40 @@
     "timezone",
     "updatedAt",
     "username"
+  ],
+  "mcp_clients": [
+    "authMethod",
+    "createdAt",
+    "id",
+    "name",
+    "redirectUrisJson",
+    "secretHash"
+  ],
+  "mcp_auth_requests": [
+    "clientId",
+    "codeChallenge",
+    "expiresAt",
+    "id",
+    "redirectUri",
+    "scope",
+    "state"
+  ],
+  "mcp_grants": [
+    "clientId",
+    "createdAt",
+    "id",
+    "lastUsedAt",
+    "networkId",
+    "scope",
+    "sessionVersion",
+    "userId"
+  ],
+  "mcp_tokens": [
+    "codeChallenge",
+    "expiresAt",
+    "grantId",
+    "kind",
+    "redirectUri",
+    "tokenHash"
   ]
 }

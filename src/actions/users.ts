@@ -924,6 +924,9 @@ async function eraseAccount(
   // to a browser whose account no longer exists.
   await db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));
 
+  const { purgeMcpConnections } = await import("@/lib/mcp/cleanup");
+  await purgeMcpConnections(db, { userId });
+
   if (isCustomAvatarKey(user.avatarKey)) {
     const imageId = user.avatarKey!.slice("custom:".length);
     await db.delete(storedImages).where(eq(storedImages.id, imageId));

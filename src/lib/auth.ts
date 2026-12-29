@@ -7,6 +7,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 
 import { recordSuccessfulLogin, logUserActivity } from "@/lib/audit";
+import { getDelegatedSession } from "@/lib/auth/delegated-session";
 import { isValidImpersonationSecret } from "@/lib/auth/impersonation";
 import { authConfig } from "../../auth.config";
 import { getDb } from "@/lib/db/client";
@@ -96,7 +97,7 @@ async function hasAdminSessionJwt(): Promise<boolean> {
 /**
  * Auth.js entry — JWT sessions in HttpOnly cookies (no localStorage tokens).
  */
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const nextAuth = NextAuth({
   ...authConfig,
   providers: [
     Credentials({
@@ -266,3 +267,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
 });
+
+export const { handlers, signIn, signOut } = nextAuth;
+
+/**
+ * Resolves the current session. Inside an MCP tool call this is the session
+ * derived from the verified access token; otherwise it is the cookie session.
+ */
+export const auth = ((...args: unknown[]) => {
+  const delegated = args.length === 0 ? getDelegatedSession() : undefined;
+  if (delegated) return Promise.resolve(delegated);
+  return (nextAuth.auth as (...inner: unknown[]) => unknown)(...args);
+}) as typeof nextAuth.auth;
