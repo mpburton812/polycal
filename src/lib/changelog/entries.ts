@@ -28,6 +28,18 @@ import { CHANGELOG_ARCHIVE } from "./entries.archive";
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2026.12.29a",
+    date: "2026-12-29",
+    summary: "Connect Gemini and other AI assistants to PolyCal through MCP.",
+    changes: [
+      {
+        type: "added",
+        description:
+          "MCP server at /api/mcp with OAuth sign-in. Each connection is limited to one user and one network, with read-only or read-and-write access. Assistants can be disconnected in Profile & Settings. SCHEMA_VERSION 58.",
+      },
+    ],
+  },
+  {
     version: "2026.11.15a",
     date: "2026-11-15",
     summary:

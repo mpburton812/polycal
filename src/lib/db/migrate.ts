@@ -20,7 +20,7 @@ import { applySchemaDeltas, needsLegacyMigrations, parseSchemaVersion } from "./
  * Hosted databases skip every ensureColumn when schema_meta.version already
  * matches, so a new column without a bump never reaches production (PC-534).
  */
-export const SCHEMA_VERSION = "57";
+export const SCHEMA_VERSION = "58";
 
 /**
  * SHA-256 of src/lib/db/*-migrations.ts plus bootstrap-sql.ts, keyed by the
@@ -30,6 +30,7 @@ export const SCHEMA_VERSION = "57";
 export const SCHEMA_VERSION_SOURCE_SHA256: Record<string, string> = {
   "56": "f954395d8c405b97ae45e98e2a2465dbeefd6d563bee344f78d75923cf8c8b14",
   "57": "01814a539cb8296b0d4d9b9fc23aa519c4fdb4b6ef256e856381f0c71c65a430",
+  "58": "b6bd72d9027e63e4ca5c7806c2545d917b047f69bd72fe83ac760aebc54b239e",
 };
 
 /**

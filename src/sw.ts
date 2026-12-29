@@ -37,7 +37,10 @@ const serwist = new Serwist({
 
   runtimeCaching: [
     {
-      matcher: ({ url }) => url.pathname.startsWith("/api/"),
+      matcher: ({ url }) =>
+        url.pathname.startsWith("/api/") ||
+        url.pathname.startsWith("/oauth/") ||
+        url.pathname.startsWith("/.well-known/"),
       handler: new NetworkOnly(),
     },
     ...defaultCache,

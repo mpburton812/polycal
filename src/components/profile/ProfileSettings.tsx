@@ -35,6 +35,7 @@ import {
 import { updateSmsNotificationSettingsAction } from "@/actions/sms-opt-in";
 import { AccountDataSettings } from "@/components/profile/AccountDataSettings";
 import { CalendarIntegrationSettings } from "@/components/profile/CalendarIntegrationSettings";
+import { McpConnectionSettings } from "@/components/profile/McpConnectionSettings";
 import { brandSmsDisclaimerText } from "@/lib/brand/public-identity";
 import { AVATAR_OPTIONS, avatarSrcForKey, isCustomAvatarKey } from "@/lib/constants/avatars";
 import { AvatarCropDialog } from "@/components/profile/AvatarCropDialog";
@@ -747,6 +748,8 @@ export function ProfileSettings({
       <Suspense fallback={null}>
         <CalendarIntegrationSettings />
       </Suspense>
+
+      <McpConnectionSettings />
 
       <Paper elevation={0} sx={brutalPaperSx}>
         <Typography variant="h6" gutterBottom sx={brutalSectionTitleSx}>

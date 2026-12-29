@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { getDelegatedSession } from "@/lib/auth/delegated-session";
 import { ensureDbReady } from "@/lib/db/ensure-ready";
 import {
   getMembership,
@@ -47,7 +48,11 @@ export async function requireNetworkSession(): Promise<
     return { ok: false, message: "Your account has been banned." };
   }
 
-  const memberships = await listActiveMemberships(session.user.id);
+  const allMemberships = await listActiveMemberships(session.user.id);
+  // MCP connections are pinned to one network and must never fall back to another.
+  const memberships = getDelegatedSession()
+    ? allMemberships.filter((m) => m.networkId === session.user.activeNetworkId)
+    : allMemberships;
   if (memberships.length === 0) {
     return { ok: false, message: "You are not a member of any network." };
   }
