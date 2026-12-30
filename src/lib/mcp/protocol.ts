@@ -55,7 +55,7 @@ function describeTool(tool: McpTool) {
 
 /** Wraps a tool result as MCP content. */
 function toolResult(value: unknown, isError: boolean) {
-  return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }], isError };
+  return { content: [{ type: "text", text: JSON.stringify(value) }], isError };
 }
 
 /** Runs one tool as the principal and records write actions in the activity log. */
