@@ -76,8 +76,8 @@ async function loadSchedule(rangeStart: string, rangeEnd: string): Promise<Sched
  * is account-wide, so items linked to another network are filtered out.
  */
 export async function loadNetworkInbox(principal: McpPrincipal): Promise<NotificationItem[]> {
-  const inbox = await getNotificationInboxAction();
-  if (!inbox.ok) throw new ToolError("Could not load notifications.");
+  // Load well past the 50-item inbox so other networks' rows cannot crowd this one out.
+  const inbox = await getNotificationInboxAction(500);
   const db = getDb();
 
   const linkedId = (item: NotificationItem) =>
@@ -122,13 +122,17 @@ export async function loadNetworkInbox(principal: McpPrincipal): Promise<Notific
   const networkById = new Map(rows.flat().map((row) => [row.id, row.networkId]));
   const singleNetwork = (await listActiveMemberships(principal.userId)).length <= 1;
 
-  return inbox.items.filter((item) => {
-    const linked = linkedId(item);
-    if (!linked) return true;
-    // A deleted target cannot be attributed, so only single-network users see it.
-    if (!networkById.has(linked)) return singleNetwork;
-    return networkById.get(linked) === principal.networkId;
-  });
+  return inbox.items
+    .filter((item) => {
+      const metadataNetwork = stringField(item.metadata, "networkId");
+      if (metadataNetwork) return metadataNetwork === principal.networkId;
+      const linked = linkedId(item);
+      if (!linked) return true;
+      // A deleted target cannot be attributed, so only single-network users see it.
+      if (!networkById.has(linked)) return singleNetwork;
+      return networkById.get(linked) === principal.networkId;
+    })
+    .slice(0, 50);
 }
 
 /** Reads a string metadata field. */

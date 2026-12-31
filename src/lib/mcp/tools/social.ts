@@ -36,7 +36,7 @@ import { requireNetworkPlace, requireNetworkProposal } from "@/lib/mcp/guards";
 import type { McpPrincipal } from "@/lib/mcp/oauth";
 import { ToolError, defineTool, idArg, noInput, proposalIdArg } from "@/lib/mcp/tool";
 import { loadNetworkInbox } from "@/lib/mcp/tools/read";
-import { PROFILE_BIO_MAX_LENGTH } from "@/lib/users/profile-bio";
+import { PROFILE_BIO_MAX_LENGTH, profileBioSchema } from "@/lib/users/profile-bio";
 import { BEDROOM_COUNT_MAX, BEDROOM_COUNT_MIN } from "@/lib/validation/clamped-number";
 import { LONG_TEXT_MAX, SHORT_TEXT_MAX } from "@/lib/validation/string-limits";
 
@@ -65,7 +65,7 @@ async function requireVisibleMilestone(principal: McpPrincipal, milestoneId: str
   }
   const proposal = await requireNetworkProposal(principal, row.proposalId);
   if (!proposal.postToFeed) throw new ToolError("Feed item not found.");
-  const detail = await getProposalDetailAction(proposal.id);
+  const detail = await getProposalDetailAction(proposal.id, { recordView: false });
   if (!detail.ok || !detail.detail) throw new ToolError("Feed item not found.");
   return proposal;
 }
@@ -89,7 +89,7 @@ async function requireLikeTarget(
       .limit(1);
     if (!comment) throw new ToolError("Feed item not found.");
     const proposal = await requireNetworkProposal(principal, comment.proposalId);
-    const detail = await getProposalDetailAction(proposal.id);
+    const detail = await getProposalDetailAction(proposal.id, { recordView: false });
     if (!proposal.postToFeed || !detail.ok || !detail.detail) throw new ToolError("Feed item not found.");
     return;
   }
@@ -305,20 +305,37 @@ export const socialTools = [
           throw new ToolError("Unknown timezone. Use an IANA name such as America/Chicago.");
         }
       }
+      // Validate every field before writing any, so a rejected value saves nothing.
+      // Matches the display name rule in updateDisplayNameAction.
+      if (args.displayName !== undefined && (args.displayName.trim() === "" || args.displayName.length > LONG_TEXT_MAX)) {
+        throw new ToolError("Invalid display name.");
+      }
+      if (args.bio !== undefined && !profileBioSchema.safeParse(args.bio).success) {
+        throw new ToolError(`About Me must be ${PROFILE_BIO_MAX_LENGTH} characters or fewer.`);
+      }
       const current = await loadProfile(p.userId);
-      const results = [];
-      if (args.displayName !== undefined) results.push(await updateDisplayNameAction(args.displayName));
-      if (args.bio !== undefined) results.push(await updateProfileBioAction(args.bio));
+      const saved: string[] = [];
+      const steps: [string, () => Promise<{ ok: boolean; message?: string }>][] = [];
+      if (args.displayName !== undefined) {
+        steps.push(["displayName", () => updateDisplayNameAction(args.displayName!)]);
+      }
+      if (args.bio !== undefined) steps.push(["bio", () => updateProfileBioAction(args.bio!)]);
       if (args.avatarKey || args.theme || args.timezone) {
         const form = new FormData();
         form.set("avatarKey", args.avatarKey ?? current.avatarKey ?? AVATAR_OPTIONS[0].key);
         form.set("theme", args.theme ?? current.theme);
         form.set("timezone", args.timezone ?? current.timezone);
-        results.push(await updateProfilePreferencesAction(form));
+        steps.push(["preferences", () => updateProfilePreferencesAction(form)]);
       }
-      if (results.length === 0) throw new ToolError("Provide at least one field to update.");
-      const failure = results.find((result) => !result.ok);
-      return failure ?? { ok: true, profile: await loadProfile(p.userId) };
+      if (steps.length === 0) throw new ToolError("Provide at least one field to update.");
+      for (const [field, run] of steps) {
+        const result = await run();
+        if (!result.ok) {
+          return { ok: false, message: result.message ?? "Update failed.", saved };
+        }
+        saved.push(field);
+      }
+      return { ok: true, saved, profile: await loadProfile(p.userId) };
     },
   }),
   defineTool({
@@ -366,12 +383,12 @@ export const socialTools = [
   defineTool({
     name: "retry_calendar_sync",
     title: "Retry a calendar sync",
-    description: "Sends a confirmed event to your connected external calendar again.",
+    description: "Sends a confirmed event to your own connected external calendar again.",
     write: true,
     input: z.object({ proposalId: proposalIdArg }),
     handler: async ({ proposalId }, p) => {
       await requireNetworkProposal(p, proposalId);
-      return retryProposalCalendarSyncAction(proposalId);
+      return retryProposalCalendarSyncAction(proposalId, { onlyCaller: true });
     },
   }),
   defineTool({

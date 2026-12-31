@@ -134,6 +134,7 @@ import { optionalInviteeVotesPending } from "@/lib/proposals/poll-utils";
  */
 export async function getProposalDetailAction(
   proposalId: string,
+  options: { recordView?: boolean } = {},
 ): Promise<{ ok: boolean; message: string; detail?: ProposalDetail }> {
   const session = await auth();
   if (!session?.user) {
@@ -314,6 +315,7 @@ export async function getProposalDetailAction(
 
   const viewerInvitee = inviteeRows.find((invitee) => invitee.userId === session.user.id);
   if (
+    options.recordView !== false &&
     viewerInvitee &&
     shouldRecordProposalInviteeView({
       proposalState: row.state,
