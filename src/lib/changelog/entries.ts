@@ -28,6 +28,18 @@ import { CHANGELOG_ARCHIVE } from "./entries.archive";
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2026.12.31a",
+    date: "2026-12-31",
+    summary: "MCP notifications, proposal views, calendar retries, and profile updates behave correctly.",
+    changes: [
+      {
+        type: "fixed",
+        description:
+          "MCP connections see Message of the Day notices only for their network, and the inbox is filtered before it is limited. MCP reads do not mark proposals viewed, calendar retries sync only the caller's calendar, and an invalid profile update saves nothing.",
+      },
+    ],
+  },
+  {
     version: "2026.12.30a",
     date: "2026-12-30",
     summary: "MCP connections stay within their network, expire after 180 days, and can view event details.",
