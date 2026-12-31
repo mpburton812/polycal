@@ -11,7 +11,12 @@ import { checkProposalConflictsAction } from "@/actions/proposals";
 import { listScheduleEventsAction, type ScheduleEvent } from "@/actions/schedule";
 import { listPeopleAction } from "@/actions/users";
 import { getDb } from "@/lib/db/client";
-import { proposals, sleepingPartnerships } from "@/lib/db/schema";
+import {
+  locations,
+  networkChatMessages,
+  proposals,
+  sleepingPartnerships,
+} from "@/lib/db/schema";
 import {
   TIME_HINT,
   assertOrdered,
@@ -75,37 +80,60 @@ export async function loadNetworkInbox(principal: McpPrincipal): Promise<Notific
   if (!inbox.ok) throw new ToolError("Could not load notifications.");
   const db = getDb();
 
-  const proposalIds = inbox.items
-    .map((item) => proposalIdFromNotificationMetadata(item.metadata))
-    .filter((id): id is string => Boolean(id));
-  const partnershipIds = inbox.items
-    .map((item) => partnershipIdFromNotificationMetadata(item.metadata))
-    .filter((id): id is string => Boolean(id));
+  const linkedId = (item: NotificationItem) =>
+    proposalIdFromNotificationMetadata(item.metadata) ??
+    partnershipIdFromNotificationMetadata(item.metadata) ??
+    stringField(item.metadata, "chatMessageId") ??
+    stringField(item.metadata, "placeId");
+  const idsFor = (extract: (item: NotificationItem) => string | null) =>
+    inbox.items.map(extract).filter((id): id is string => Boolean(id));
 
-  const proposalRows = proposalIds.length
-    ? await db
-        .select({ id: proposals.id, networkId: proposals.networkId })
-        .from(proposals)
-        .where(inArray(proposals.id, proposalIds))
-    : [];
-  const partnershipRows = partnershipIds.length
-    ? await db
-        .select({ id: sleepingPartnerships.id, networkId: sleepingPartnerships.networkId })
-        .from(sleepingPartnerships)
-        .where(inArray(sleepingPartnerships.id, partnershipIds))
-    : [];
-  const networkById = new Map([...proposalRows, ...partnershipRows].map((row) => [row.id, row.networkId]));
+  const proposalIds = idsFor((item) => proposalIdFromNotificationMetadata(item.metadata));
+  const partnershipIds = idsFor((item) => partnershipIdFromNotificationMetadata(item.metadata));
+  const chatIds = idsFor((item) => stringField(item.metadata, "chatMessageId"));
+  const placeIds = idsFor((item) => stringField(item.metadata, "placeId"));
+
+  const rows = await Promise.all([
+    proposalIds.length
+      ? db
+          .select({ id: proposals.id, networkId: proposals.networkId })
+          .from(proposals)
+          .where(inArray(proposals.id, proposalIds))
+      : [],
+    partnershipIds.length
+      ? db
+          .select({ id: sleepingPartnerships.id, networkId: sleepingPartnerships.networkId })
+          .from(sleepingPartnerships)
+          .where(inArray(sleepingPartnerships.id, partnershipIds))
+      : [],
+    chatIds.length
+      ? db
+          .select({ id: networkChatMessages.id, networkId: networkChatMessages.networkId })
+          .from(networkChatMessages)
+          .where(inArray(networkChatMessages.id, chatIds))
+      : [],
+    placeIds.length
+      ? db
+          .select({ id: locations.id, networkId: locations.networkId })
+          .from(locations)
+          .where(inArray(locations.id, placeIds))
+      : [],
+  ]);
+  const networkById = new Map(rows.flat().map((row) => [row.id, row.networkId]));
   const singleNetwork = (await listActiveMemberships(principal.userId)).length <= 1;
 
   return inbox.items.filter((item) => {
-    const linked =
-      proposalIdFromNotificationMetadata(item.metadata) ??
-      partnershipIdFromNotificationMetadata(item.metadata);
+    const linked = linkedId(item);
     if (!linked) return true;
     // A deleted target cannot be attributed, so only single-network users see it.
     if (!networkById.has(linked)) return singleNetwork;
     return networkById.get(linked) === principal.networkId;
   });
+}
+
+/** Reads a string metadata field. */
+function stringField(metadata: Record<string, unknown>, key: string): string | null {
+  return typeof metadata[key] === "string" ? (metadata[key] as string) : null;
 }
 
 export const readTools = [

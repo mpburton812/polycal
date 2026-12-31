@@ -15,7 +15,19 @@ vi.mock("next-auth/providers/credentials", () => ({ default: (config: unknown) =
 
 import { getDb, resetDbSingleton } from "@/lib/db/client";
 import { ensureDbReady } from "@/lib/db/ensure-ready";
-import { calendarConnections, networks, proposalInvitees, proposals, rateLimitBuckets, users } from "@/lib/db/schema";
+import {
+  calendarConnections,
+  mcpClients,
+  mcpGrants,
+  networkChatMessages,
+  networkMembers,
+  networks,
+  proposalInvitees,
+  proposals,
+  rateLimitBuckets,
+  userActivityLog,
+  users,
+} from "@/lib/db/schema";
 import { isAllowedRedirectUri, normalizeScope } from "@/lib/mcp/config";
 import { toInstant } from "@/lib/mcp/guards";
 import {
@@ -31,6 +43,7 @@ import {
   startAuthorization,
   type McpPrincipal,
 } from "@/lib/mcp/oauth";
+import { GRANT_MAX_LIFETIME_MS, UNUSED_CLIENT_TTL_MS } from "@/lib/mcp/config";
 import { MCP_TOOLS, handleMcpMessage } from "@/lib/mcp/protocol";
 import { resetRateLimitsForTests } from "@/lib/rate-limit";
 import { resetTestDatabase } from "@/lib/seed/reset-test-database";
@@ -213,6 +226,9 @@ describe("MCP tools", () => {
       result: { tools: { name: string }[] };
     };
     expect(list.result.tools.some((tool) => tool.name === "create_draft")).toBe(false);
+    expect(list.result.tools.some((tool) => tool.name === "list_my_drafts")).toBe(true);
+    expect(list.result.tools.some((tool) => tool.name === "get_preferences")).toBe(true);
+    await ok(principal, "get_preferences");
     expect((await call(principal, "post_to_feed", { body: "hi" })).isError).toBe(true);
   });
 
@@ -239,7 +255,7 @@ describe("MCP tools", () => {
 
   it("runs every read tool", async () => {
     const { principal } = await connect(lukeId);
-    for (const tool of MCP_TOOLS.filter((t) => t.readOnly && t.name !== "check_conflicts")) {
+    for (const tool of MCP_TOOLS.filter((t) => t.readOnly && !["check_conflicts", "get_event"].includes(t.name))) {
       await ok(principal, tool.name);
     }
     const people = await ok(principal, "list_people");
@@ -368,5 +384,82 @@ describe("MCP tools", () => {
     await ok(leia, "dismiss_notification", { notificationId: inbox.notifications[0].id });
     await ok(leia, "respond_to_attendee_change", { proposalId, response: "maintain" });
     await ok(leia, "withdraw_acceptance", { proposalId });
+  });
+
+  it("shows event details to people who can see the event", async () => {
+    const luke = (await connect(lukeId)).principal;
+    const leia = (await connect(leiaId)).principal;
+    const day = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+    const draft = await ok(luke, "create_draft", {
+      title: "MCP detail",
+      invitees: [{ userId: leiaId }],
+      timeSlots: [{ start: `${day}T18:00`, end: `${day}T19:00` }],
+    });
+    await ok(luke, "submit_proposal", { proposalId: draft.proposalId, confirmConflicts: true });
+    const detail = await ok(leia, "get_event", { proposalId: draft.proposalId });
+    expect(detail.title).toBe("MCP detail");
+    expect(detail.invitees.some((i: { userId: string }) => i.userId === leiaId)).toBe(true);
+    expect((await call(leia, "get_event", { proposalId: "prop-other" })).isError).toBe(true);
+  });
+
+  it("hides feed and place notifications from other networks", async () => {
+    const db = getDb();
+    const now = new Date().toISOString();
+    const [network] = await db.select().from(networks).where(eq(networks.id, networkId));
+    await db.insert(networks).values({ ...network!, id: "net-second", name: "Second" });
+    await db.insert(networkMembers).values({
+      id: "nm-luke-second",
+      networkId: "net-second",
+      userId: lukeId,
+      role: "user",
+      status: "active",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(networkChatMessages).values({
+      id: "chat-second",
+      networkId: "net-second",
+      authorId: lukeId,
+      body: "Secret plans",
+      createdAt: now,
+    });
+    await db.insert(userActivityLog).values({
+      userId: lukeId,
+      action: "notification.feed_chat_reply",
+      details: JSON.stringify({ message: "Leia replied: Secret plans", chatMessageId: "chat-second" }),
+      eventType: "system",
+      createdAt: now,
+    });
+    const connected = (await connect(lukeId)).principal;
+    const inbox = await ok(connected, "list_notifications");
+    expect(
+      inbox.notifications.some((n: { message: string }) => n.message.includes("Secret plans")),
+    ).toBe(false);
+  });
+
+  it("ends a connection at its maximum lifetime and removes unused clients", async () => {
+    const { principal, client, tokens } = await connect(lukeId);
+    const db = getDb();
+    const expired = new Date(Date.now() - GRANT_MAX_LIFETIME_MS - 60_000).toISOString();
+    await db.update(mcpGrants).set({ createdAt: expired }).where(eq(mcpGrants.id, principal.grantId));
+    expect(await authenticateAccessToken(tokens.access_token)).toBeNull();
+    await expect(
+      exchangeToken(
+        client,
+        new URLSearchParams({ grant_type: "refresh_token", refresh_token: tokens.refresh_token }),
+      ),
+    ).rejects.toThrow();
+
+    const stale = new Date(Date.now() - UNUSED_CLIENT_TTL_MS - 60_000).toISOString();
+    await db.insert(mcpClients).values({
+      id: "mcp-client-stale",
+      name: "Stale",
+      redirectUrisJson: JSON.stringify([REDIRECT]),
+      authMethod: "none",
+      createdAt: stale,
+    });
+    await registerClient({ redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" });
+    const left = await db.select().from(mcpClients).where(eq(mcpClients.id, "mcp-client-stale"));
+    expect(left).toHaveLength(0);
   });
 });

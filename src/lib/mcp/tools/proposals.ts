@@ -21,6 +21,7 @@ import {
 } from "@/actions/proposals";
 import { parseRecurrenceRule } from "@/actions/proposals/_helpers";
 import { draftProposalSchema } from "@/actions/proposals/schemas";
+import { getProposalDetailAction } from "@/actions/proposals";
 import { getDb } from "@/lib/db/client";
 import { proposalInvitees, proposalTimeSlots, proposals } from "@/lib/db/schema";
 import { EVENT_ICON_KEYS } from "@/lib/event-icons/registry";
@@ -194,11 +195,65 @@ function proposalTool(spec: {
 
 export const proposalTools = [
   defineTool({
+    name: "get_event",
+    title: "View event details",
+    description:
+      "Shows one proposal or event you can see: its status, time options, invitees and their votes, and comments.",
+    input: proposalOnly,
+    handler: async ({ proposalId }, p) => {
+      await requireNetworkProposal(p, proposalId);
+      const result = await getProposalDetailAction(proposalId);
+      if (!result.ok || !result.detail) throw new ToolError(result.message || "Proposal not found.");
+      const d = result.detail;
+      return {
+        proposalId: d.id,
+        title: d.title,
+        type: d.proposalType,
+        state: d.state,
+        description: d.description,
+        notes: d.notes,
+        proposerId: d.proposerId,
+        proposerName: d.proposerName,
+        placeId: d.locationId,
+        location: d.locationName ?? d.locationText,
+        scheduledStartAt: d.scheduledStartAt,
+        scheduledEndAt: d.scheduledEndAt,
+        isAllDay: d.isAllDay,
+        isPoll: d.isPoll,
+        atRisk: d.atRisk,
+        timeSlots: d.timeSlots.map((slot) => ({
+          timeSlotId: slot.id,
+          start: slot.startAt,
+          end: slot.endAt,
+          label: slot.label,
+        })),
+        invitees: d.invitees.map((invitee) => ({
+          userId: invitee.userId,
+          displayName: invitee.displayName,
+          role: invitee.role,
+          vote: invitee.voteStatus,
+        })),
+        comments: d.comments.map((comment) => ({
+          commentId: comment.id,
+          author: comment.authorName,
+          body: comment.body,
+          createdAt: comment.createdAt,
+        })),
+        youCan: {
+          edit: d.canEdit,
+          vote: d.canVote,
+          comment: d.canComment,
+          cancel: d.canCancel,
+          manageAttendees: d.canManageAttendees,
+        },
+      };
+    },
+  }),
+  defineTool({
     name: "list_my_drafts",
     title: "List my drafts",
     description: "Lists your unsubmitted proposal drafts so you can edit, submit, or delete them.",
     input: noInput,
-    write: true,
     readOnly: true,
     handler: async (_args, p) => {
       const drafts = await getDb()

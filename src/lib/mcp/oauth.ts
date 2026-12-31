@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq, inArray, lt, notInArray } from "drizzle-orm";
+import { and, eq, inArray, lt, notInArray, sql } from "drizzle-orm";
 import type { Session } from "next-auth";
 import { z } from "zod";
 
@@ -20,7 +20,10 @@ import {
   ACCESS_TOKEN_TTL_MS,
   AUTH_CODE_TTL_MS,
   AUTH_REQUEST_TTL_MS,
+  GRANT_MAX_LIFETIME_MS,
+  MAX_REGISTERED_CLIENTS,
   REFRESH_TOKEN_TTL_MS,
+  UNUSED_CLIENT_TTL_MS,
   SCOPE_READ,
   SCOPE_WRITE,
   hasWriteScope,
@@ -69,12 +72,38 @@ export function pkceChallenge(verifier: string): string {
   return createHash("sha256").update(verifier, "ascii").digest("base64url");
 }
 
-/** Removes expired requests and tokens, and grants that no longer have tokens. */
+/** Timestamp when a grant reaches its maximum lifetime. */
+function grantDeadline(grant: GrantRow): number {
+  return Date.parse(grant.createdAt) + GRANT_MAX_LIFETIME_MS;
+}
+
+/** Refresh token expiry, capped at the grant's maximum lifetime. */
+function refreshExpiry(grant: GrantRow): string {
+  return new Date(Math.min(Date.now() + REFRESH_TOKEN_TTL_MS, grantDeadline(grant))).toISOString();
+}
+
+/** Removes expired requests, tokens, grants, and client registrations nobody uses. */
 async function pruneExpired(): Promise<void> {
   const db = getDb();
-  const now = new Date().toISOString();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
   await db.delete(mcpAuthRequests).where(lt(mcpAuthRequests.expiresAt, now));
   await db.delete(mcpTokens).where(lt(mcpTokens.expiresAt, now));
+  // Grants past their maximum lifetime are dead even if a refresh kept extending tokens.
+  await db
+    .delete(mcpTokens)
+    .where(
+      inArray(
+        mcpTokens.grantId,
+        db
+          .select({ id: mcpGrants.id })
+          .from(mcpGrants)
+          .where(lt(mcpGrants.createdAt, new Date(nowMs - GRANT_MAX_LIFETIME_MS).toISOString())),
+      ),
+    );
+  await db
+    .delete(mcpGrants)
+    .where(lt(mcpGrants.createdAt, new Date(nowMs - GRANT_MAX_LIFETIME_MS).toISOString()));
   // Skip brand-new grants whose first token may still be in flight.
   const settled = new Date(Date.now() - AUTH_CODE_TTL_MS).toISOString();
   await db
@@ -83,6 +112,17 @@ async function pruneExpired(): Promise<void> {
       and(
         lt(mcpGrants.createdAt, settled),
         notInArray(mcpGrants.id, db.select({ id: mcpTokens.grantId }).from(mcpTokens)),
+      ),
+    );
+  // Registrations that never became a connection, or whose connection ended, are removed.
+  const unusedBefore = new Date(nowMs - UNUSED_CLIENT_TTL_MS).toISOString();
+  await db
+    .delete(mcpClients)
+    .where(
+      and(
+        lt(mcpClients.createdAt, unusedBefore),
+        notInArray(mcpClients.id, db.select({ id: mcpGrants.clientId }).from(mcpGrants)),
+        notInArray(mcpClients.id, db.select({ id: mcpAuthRequests.clientId }).from(mcpAuthRequests)),
       ),
     );
 }
@@ -107,6 +147,13 @@ export async function registerClient(body: unknown) {
   }
 
   await ensureDbReady();
+  await pruneExpired();
+  const [{ count } = { count: 0 }] = await getDb()
+    .select({ count: sql<number>`count(*)` })
+    .from(mcpClients);
+  if (Number(count) >= MAX_REGISTERED_CLIENTS) {
+    throw new OAuthError("temporarily_unavailable", "Too many registered clients.", 429);
+  }
   const authMethod = parsed.data.token_endpoint_auth_method ?? "client_secret_basic";
   const secret = authMethod === "none" ? null : newSecret("pcs");
   const name =
@@ -415,7 +462,7 @@ export async function exchangeToken(client: ClientRow, form: URLSearchParams) {
       tokenHash: hashLinkToken(refreshToken),
       grantId: grant.id,
       kind: "refresh",
-      expiresAt: expiresIn(REFRESH_TOKEN_TTL_MS),
+      expiresAt: refreshExpiry(grant),
     });
     return tokenResponse(grant, await issueAccessToken(grant.id), refreshToken);
   }
@@ -427,13 +474,14 @@ export async function exchangeToken(client: ClientRow, form: URLSearchParams) {
     if (!row || !grant || grant.clientId !== client.id) {
       throw new OAuthError("invalid_grant", "Invalid refresh token.");
     }
-    if (!(await resolveGrantSession(grant))) {
+    if (Date.now() >= grantDeadline(grant) || !(await resolveGrantSession(grant))) {
+      await revokeGrant(grant.id);
       throw new OAuthError("invalid_grant", "This connection is no longer valid.");
     }
     await db.delete(mcpTokens).where(lt(mcpTokens.expiresAt, new Date().toISOString()));
     await db
       .update(mcpTokens)
-      .set({ expiresAt: expiresIn(REFRESH_TOKEN_TTL_MS) })
+      .set({ expiresAt: refreshExpiry(grant) })
       .where(eq(mcpTokens.tokenHash, row.tokenHash));
     return tokenResponse(grant, await issueAccessToken(grant.id), refreshToken);
   }
@@ -477,6 +525,7 @@ async function resolveGrantSession(grant: GrantRow): Promise<McpPrincipal | null
   const [user] = await getDb().select().from(users).where(eq(users.id, grant.userId)).limit(1);
   if (!user || (status ?? user.status) !== "active") return null;
   if (user.sessionVersion !== grant.sessionVersion) return null;
+  if (Date.now() >= grantDeadline(grant)) return null;
   if ((await legacyRoleForUser(user.id)) === "passive") return null;
 
   const membership = await getMembership(user.id, grant.networkId);
@@ -580,7 +629,12 @@ export async function listConnections(userId: string): Promise<McpConnectionView
   const live = new Set(refreshRows.filter((row) => !isExpired(row.expiresAt)).map((row) => row.grantId));
 
   return rows
-    .filter((row) => live.has(row.grant.id) && row.grant.sessionVersion === user?.sessionVersion)
+    .filter(
+      (row) =>
+        live.has(row.grant.id) &&
+        row.grant.sessionVersion === user?.sessionVersion &&
+        Date.now() < grantDeadline(row.grant),
+    )
     .map((row) => ({
       id: row.grant.id,
       clientName: row.clientName,

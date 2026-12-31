@@ -11,6 +11,12 @@ export const AUTH_REQUEST_TTL_MS = 15 * 60_000;
 export const AUTH_CODE_TTL_MS = 5 * 60_000;
 export const ACCESS_TOKEN_TTL_MS = 60 * 60_000;
 export const REFRESH_TOKEN_TTL_MS = 90 * 24 * 60 * 60_000;
+/** Longest a connection stays valid after the user approved it, however often it refreshes. */
+export const GRANT_MAX_LIFETIME_MS = 180 * 24 * 60 * 60_000;
+/** Registered clients with no connection are deleted after this long. */
+export const UNUSED_CLIENT_TTL_MS = 24 * 60 * 60_000;
+/** Upper bound on stored client registrations. */
+export const MAX_REGISTERED_CLIENTS = 5_000;
 
 /** Google's documented OAuth redirect hosts for Gemini connected apps. */
 const GOOGLE_REDIRECT_HOSTS = new Set([

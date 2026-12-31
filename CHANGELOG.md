@@ -4,6 +4,17 @@ All notable changes to PolyCal are documented here.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026.12.30a] - 2026-12-30
+
+### Fixed
+
+- MCP connections only see notifications from the connected network, including feed replies and place updates.
+- Unused MCP client registrations are deleted, and registrations are capped.
+
+### Changed
+
+- MCP connections end 180 days after approval. Draft and preference tools work on read-only connections. Added a tool to view one event's details.
+
 ## [2026.12.29a] - 2026-12-29
 
 ### Added

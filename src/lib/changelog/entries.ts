@@ -28,6 +28,23 @@ import { CHANGELOG_ARCHIVE } from "./entries.archive";
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2026.12.30a",
+    date: "2026-12-30",
+    summary: "MCP connections stay within their network, expire after 180 days, and can view event details.",
+    changes: [
+      {
+        type: "fixed",
+        description:
+          "MCP notifications are filtered to the connected network, including feed replies and place updates. Unused client registrations are deleted after 24 hours and capped.",
+      },
+      {
+        type: "changed",
+        description:
+          "MCP connections end 180 days after approval. Read-only connections can list drafts and view preferences, and assistants can view one event with get_event.",
+      },
+    ],
+  },
+  {
     version: "2026.12.29a",
     date: "2026-12-29",
     summary: "Connect Gemini and other AI assistants to PolyCal through MCP.",
