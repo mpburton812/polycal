@@ -275,7 +275,6 @@ export const socialTools = [
     name: "get_preferences",
     title: "View my preferences",
     description: "Shows your current profile and notification preferences.",
-    write: true,
     readOnly: true,
     input: noInput,
     handler: async (_args, p) => ({

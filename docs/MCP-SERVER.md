@@ -26,8 +26,10 @@ Gemini users add the server URL as a custom app under **Settings → Connected A
 
 - Each connection is bound to one user and one network. Platform-admin powers are never delegated.
 - Scopes are `polycal:read` and `polycal:write`. The user picks the access level on the consent page.
-- Tokens are stored as SHA-256 digests. Access tokens last 1 hour. Refresh tokens last 90 days and are extended on use without rotation, which Gemini's persistent linking requires.
+- Tokens are stored as SHA-256 digests. Access tokens last 1 hour. Refresh tokens last 90 days and are extended on use without rotation, which Gemini's persistent linking requires. A connection ends 180 days after it was approved, and the user must connect again.
+- Client registrations that never become a connection are deleted after 24 hours, and at most 5,000 registrations are kept.
 - Every request rechecks the account status, `sessionVersion`, and network membership.
+- Notifications are filtered to the connected network, including feed reply and place notifications.
 - Tools call the existing server actions through a delegated session (`src/lib/auth/delegated-session.ts`). IDs for proposals, places, people, and feed items are checked against the connected network first.
 - Requests are rate limited, and write actions are recorded in the activity log as `mcp.tool`.
 - Redirect URIs are limited to Google's OAuth redirect hosts. Loopback redirects are allowed outside production.
@@ -54,6 +56,7 @@ Gemini users add the server URL as a custom app under **Settings → Connected A
 | `list_networks` | List my networks |
 | `get_message_of_the_day` | Read the Message of the Day |
 | `get_calendar_sync_status` | Check calendar sync status |
+| `get_event` | View event details |
 | `list_my_drafts` | List my drafts |
 | `create_draft` | Create a proposal draft |
 | `update_draft` | Edit a proposal draft |
