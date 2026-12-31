@@ -403,6 +403,7 @@ export async function dismissPendingIcsAction(
  */
 export async function retryProposalCalendarSyncAction(
   proposalId: string,
+  options: { onlyCaller?: boolean } = {},
 ): Promise<{ ok: boolean; message: string }> {
   try {
     const user = await requireUser();
@@ -446,7 +447,10 @@ export async function retryProposalCalendarSyncAction(
     }
 
     const { scheduleCalendarSync } = await import("@/lib/calendar/sync");
-    await scheduleCalendarSync(id, "upsert", { awaitSync: true });
+    await scheduleCalendarSync(id, "upsert", {
+      awaitSync: true,
+      onlyUserIds: options.onlyCaller ? [user.id] : undefined,
+    });
     revalidatePath("/proposals");
     revalidatePath("/profile");
     return {

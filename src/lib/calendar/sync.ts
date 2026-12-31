@@ -687,7 +687,7 @@ function escapeHtml(value: string): string {
 export async function syncProposalToExternalCalendars(
   proposalId: string,
   action: CalendarSyncAction,
-  options?: { skipGoogle?: boolean; actor?: CalendarSyncActor },
+  options?: { skipGoogle?: boolean; actor?: CalendarSyncActor; onlyUserIds?: string[] },
 ): Promise<void> {
   try {
     const skipGoogle = options?.skipGoogle === true;
@@ -710,10 +710,13 @@ export async function syncProposalToExternalCalendars(
     // At-risk / recovery: keep existing events (no delete on soft state changes).
     // Delete only when explicitly cancelled/archived (action === "delete").
 
-    const userIds = await participantUserIds(db, proposal.id, proposal.proposerId);
+    const participantIds = await participantUserIds(db, proposal.id, proposal.proposerId);
+    // A caller-only retry syncs just those users' calendars and skips the proposer nudge.
+    const only = options?.onlyUserIds;
+    const userIds = only ? participantIds.filter((id) => only.includes(id)) : participantIds;
     if (userIds.length === 0) return;
 
-    const inviteeIds = userIds.filter((id) => id !== proposal.proposerId);
+    const inviteeIds = participantIds.filter((id) => id !== proposal.proposerId);
     const nameCtx = await loadCalendarNameContext(db, proposal, inviteeIds);
 
     const connections = await db
@@ -729,7 +732,7 @@ export async function syncProposalToExternalCalendars(
         `userIds=${userIds.join(",")}`,
       );
       // Proposer gets a recoverable nudge — production Fast-add miss was this skip (PC-347).
-      if (action !== "delete") {
+      if (action !== "delete" && !only) {
         await notifyUser(
           proposal.proposerId,
           "calendar_google_failed",
@@ -815,7 +818,7 @@ export async function syncProposalToExternalCalendars(
 export async function scheduleCalendarSync(
   proposalId: string,
   action: CalendarSyncAction,
-  options?: { awaitSync?: boolean },
+  options?: { awaitSync?: boolean; onlyUserIds?: string[] },
 ): Promise<void> {
   const requestContext = auth()
     .then((session) => ({
@@ -829,7 +832,11 @@ export async function scheduleCalendarSync(
 
   const run = async () => {
     const { skipGoogle, actor } = await requestContext;
-    await syncProposalToExternalCalendars(proposalId, action, { skipGoogle, actor });
+    await syncProposalToExternalCalendars(proposalId, action, {
+      skipGoogle,
+      actor,
+      onlyUserIds: options?.onlyUserIds,
+    });
   };
 
   if (process.env.E2E_TEST_MODE === "1" || options?.awaitSync === true) {

@@ -202,7 +202,7 @@ export const proposalTools = [
     input: proposalOnly,
     handler: async ({ proposalId }, p) => {
       await requireNetworkProposal(p, proposalId);
-      const result = await getProposalDetailAction(proposalId);
+      const result = await getProposalDetailAction(proposalId, { recordView: false });
       if (!result.ok || !result.detail) throw new ToolError(result.message || "Proposal not found.");
       const d = result.detail;
       return {
