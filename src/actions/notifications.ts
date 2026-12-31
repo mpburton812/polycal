@@ -97,7 +97,9 @@ function parseNotificationDetails(
 /**
  * Returns unread system notifications for the signed-in user (PC-40).
  */
-export async function getNotificationInboxAction(): Promise<{
+export async function getNotificationInboxAction(
+  limit = 50,
+): Promise<{
   ok: boolean;
   count: number;
   items: NotificationItem[];
@@ -116,7 +118,7 @@ export async function getNotificationInboxAction(): Promise<{
     .from(userActivityLog)
     .where(undismissedNotificationFilter(userId))
     .orderBy(desc(userActivityLog.createdAt))
-    .limit(50);
+    .limit(limit);
 
   const items: NotificationItem[] = rows
     .map((row) => {

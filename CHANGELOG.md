@@ -4,6 +4,13 @@ All notable changes to PolyCal are documented here.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026.12.31a] - 2026-12-31
+
+### Fixed
+
+- MCP notifications include Message of the Day notices only for the connected network, and other networks' notices no longer crowd out the inbox.
+- MCP reads no longer mark a proposal as viewed. A calendar sync retry from MCP updates only the caller's calendar. An invalid profile update saves nothing.
+
 ## [2026.12.30a] - 2026-12-30
 
 ### Fixed

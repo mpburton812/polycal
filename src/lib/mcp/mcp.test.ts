@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
@@ -28,6 +28,7 @@ import {
   userActivityLog,
   users,
 } from "@/lib/db/schema";
+import { proposalInvitees as inviteeTable } from "@/lib/db/schema";
 import { isAllowedRedirectUri, normalizeScope } from "@/lib/mcp/config";
 import { toInstant } from "@/lib/mcp/guards";
 import {
@@ -461,5 +462,55 @@ describe("MCP tools", () => {
     await registerClient({ redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" });
     const left = await db.select().from(mcpClients).where(eq(mcpClients.id, "mcp-client-stale"));
     expect(left).toHaveLength(0);
+  });
+
+  it("scopes Message of the Day notices and does not mark events viewed", async () => {
+    const db = getDb();
+    const now = new Date().toISOString();
+    await db.insert(userActivityLog).values([
+      {
+        userId: lukeId,
+        action: "notification.motd",
+        details: JSON.stringify({ message: "Network message: other network news", networkId: "net-second", scope: "network" }),
+        eventType: "system",
+        createdAt: now,
+      },
+      {
+        userId: lukeId,
+        action: "notification.motd",
+        details: JSON.stringify({ message: "Platform message: everyone", networkId: null, scope: "platform" }),
+        eventType: "system",
+        createdAt: now,
+      },
+    ]);
+    const luke = (await connect(lukeId)).principal;
+    const inbox = await ok(luke, "list_notifications");
+    const messages = inbox.notifications.map((n: { message: string }) => n.message);
+    expect(messages).not.toContain("Network message: other network news");
+    expect(messages).toContain("Platform message: everyone");
+
+    const leia = (await connect(leiaId)).principal;
+    const day = new Date(Date.now() + 70 * 86_400_000).toISOString().slice(0, 10);
+    const draft = await ok(luke, "create_draft", {
+      title: "MCP view check",
+      invitees: [{ userId: leiaId }],
+      timeSlots: [{ start: `${day}T18:00`, end: `${day}T19:00` }],
+    });
+    await ok(luke, "submit_proposal", { proposalId: draft.proposalId, confirmConflicts: true });
+    await ok(leia, "get_event", { proposalId: draft.proposalId });
+    const [row] = await db
+      .select({ viewedAt: inviteeTable.viewedAt })
+      .from(inviteeTable)
+      .where(and(eq(inviteeTable.proposalId, draft.proposalId), eq(inviteeTable.userId, leiaId)));
+    expect(row?.viewedAt ?? null).toBeNull();
+  });
+
+  it("rejects an invalid profile update without saving anything", async () => {
+    const luke = (await connect(lukeId)).principal;
+    const before = await ok(luke, "get_preferences");
+    const result = await call(luke, "update_profile", { displayName: "Changed Name", bio: "x".repeat(5000) });
+    expect(result.isError).toBe(true);
+    const after = await ok(luke, "get_preferences");
+    expect(after.profile.displayName).toBe(before.profile.displayName);
   });
 });
